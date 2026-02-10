@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scoreboard SMASA Magetan</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #ffffff 0%, #ffebee 100%);
+            min-height: 100vh;
+        }
+        .digital-font {
+            font-family: 'Orbitron', sans-serif;
+        }
+        .score-card {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border: 4px solid #dc2626;
+            transition: all 0.3s ease;
+        }
+        .gradient-red {
+            background: linear-gradient(to bottom, #ef4444, #b91c1c);
+        }
+        #settingsModal, #winnerModal, #loadingModal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(4px);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 flex items-center justify-center">
+
+    <!-- Modal Loading -->
+    <div id="loadingModal">
+        <div class="bg-white p-6 rounded-2xl shadow-xl flex items-center gap-4">
+            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-red-600"></div>
+            <span class="font-bold text-gray-700">Mengirim data ke Spreadsheet...</span>
+        </div>
+    </div>
+
+    <!-- Modal Pengaturan -->
+    <div id="settingsModal">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl max-w-md w-full mx-4 border-t-8 border-red-600">
+            <h2 class="text-2xl font-bold text-red-700 mb-6 text-center">Pengaturan</h2>
+            <div class="mb-4">
+                <label class="block text-xs font-bold text-gray-500 mb-2 uppercase">Google Script URL</label>
+                <input type="text" id="scriptUrl" placeholder="Tempel URL Web App di sini..." class="w-full p-2 text-xs bg-gray-100 rounded border focus:outline-none focus:border-red-500">
+                <p class="text-[10px] text-gray-400 mt-1">*URL ini akan disimpan secara otomatis di browser Anda.</p>
+            </div>
+            <div class="mb-6">
+                <label class="block text-xs font-bold text-gray-500 mb-2 uppercase text-center">Pilih Mode</label>
+                <div class="flex gap-2">
+                    <button type="button" onclick="selectMode('basket')" id="modeBasket" class="flex-1 py-3 rounded-xl border-2 font-bold">BASKET</button>
+                    <button type="button" onclick="selectMode('umum')" id="modeUmum" class="flex-1 py-3 rounded-xl border-2 font-bold">UMUM</button>
+                </div>
+            </div>
+            <div class="flex gap-4 mb-6">
+                <div class="flex-1">
+                    <label class="block text-[10px] font-bold text-gray-400 mb-1 uppercase text-center">Menit</label>
+                    <input type="number" id="inputMins" min="0" value="10" class="w-full text-center text-2xl font-bold p-3 bg-gray-100 rounded-xl">
+                </div>
+                <div class="flex items-center text-2xl font-bold pt-4">:</div>
+                <div class="flex-1">
+                    <label class="block text-[10px] font-bold text-gray-400 mb-1 uppercase text-center">Detik</label>
+                    <input type="number" id="inputSecs" min="0" max="59" value="0" class="w-full text-center text-2xl font-bold p-3 bg-gray-100 rounded-xl">
+                </div>
+            </div>
+            <div class="flex gap-3">
+                <button type="button" onclick="closeSettings()" class="flex-1 py-3 bg-gray-200 font-bold rounded-xl text-gray-600">BATAL</button>
+                <button type="button" onclick="applySettings()" class="flex-1 py-3 gradient-red text-white font-bold rounded-xl">SIMPAN</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Pemenang -->
+    <div id="winnerModal">
+        <div class="bg-white p-10 rounded-[2.5rem] shadow-2xl max-w-sm w-full mx-4 text-center border-b-8 border-red-600">
+            <div class="text-6xl mb-4">🏆</div>
+            <h2 id="winnerName" class="text-3xl font-black text-red-600 mb-6 uppercase">MENANG!</h2>
+            <div class="bg-gray-100 p-4 rounded-2xl mb-8 flex justify-center items-center gap-4">
+                <span id="finalScoreA" class="digital-font text-4xl font-bold text-slate-800">0</span>
+                <span class="text-2xl font-bold text-gray-300">-</span>
+                <span id="finalScoreB" class="digital-font text-4xl font-bold text-slate-800">0</span>
+            </div>
+            <button type="button" onclick="saveToSheet()" class="w-full mb-3 py-3 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-colors">Simpan ke Spreadsheet</button>
+            <button type="button" onclick="closeWinnerModal()" class="w-full py-3 bg-gray-200 text-gray-700 font-bold rounded-xl">Tutup</button>
+        </div>
+    </div>
+
+    <div class="max-w-5xl w-full">
+        <!-- Header -->
+        <div class="flex flex-col items-center mb-8">
+            <img src="https://smasa-magetan.sch.id/wp-content/uploads/2023/06/LOGO-SMA-NEGERI-1-MAGETAN-258x300.png" alt="Logo SMASA" class="h-20 mb-4">
+            <h1 class="text-3xl font-extrabold text-red-700 uppercase tracking-tighter">Smasa Match Center</h1>
+            <div id="modeIndicator" class="mt-2 bg-red-600 text-white text-[10px] px-3 py-1 rounded-full font-black uppercase tracking-widest">Mode: Basket</div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+            <!-- Tim A -->
+            <div class="score-card rounded-3xl p-6 shadow-2xl text-center relative">
+                <button type="button" onclick="resetScore('A')" class="absolute top-3 right-4 text-[10px] font-bold text-gray-400 hover:text-red-600 uppercase z-10">Reset Skor</button>
+                <input type="text" id="teamAName" value="HOME" class="w-full bg-transparent text-2xl font-black text-red-600 text-center outline-none mb-2 uppercase border-b border-transparent focus:border-red-200">
+                <div id="scoreA" class="digital-font text-8xl md:text-9xl font-bold text-slate-800 my-4">0</div>
+                <div class="basket-only flex justify-center gap-1 mb-4">
+                    <button type="button" onclick="changeScore('A', 1)" class="px-3 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-lg hover:bg-red-200">+1</button>
+                    <button type="button" onclick="changeScore('A', 2)" class="px-3 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-lg hover:bg-red-200">+2</button>
+                    <button type="button" onclick="changeScore('A', 3)" class="px-3 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-lg hover:bg-red-200">+3</button>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" onclick="changeScore('A', -1)" class="w-12 h-12 rounded-xl bg-gray-200 font-bold hover:bg-gray-300">-</button>
+                    <button type="button" onclick="changeScore('A', 1)" class="flex-1 py-3 rounded-xl gradient-red text-white font-bold shadow-lg">POIN</button>
+                </div>
+            </div>
+
+            <!-- Timer & Foul -->
+            <div class="flex flex-col gap-4">
+                <div class="bg-slate-900 rounded-3xl p-6 shadow-2xl text-center border-4 border-red-500 relative">
+                    <button type="button" onclick="openSettings()" class="absolute top-4 right-4 text-slate-500 hover:text-white transition-colors">⚙️</button>
+                    <div id="timer" class="digital-font text-6xl text-white my-2">10:00</div>
+                    <div class="flex justify-center gap-2 mt-4">
+                        <button type="button" id="timerBtn" onclick="toggleTimer()" class="px-6 py-2 bg-green-600 text-white text-xs font-black rounded-full uppercase transition-all shadow-md active:scale-95">Mulai</button>
+                        <button type="button" onclick="resetTimer()" class="px-6 py-2 bg-gray-700 text-white text-xs font-black rounded-full uppercase hover:bg-gray-600 active:scale-95">Reset</button>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-3xl p-5 shadow-xl border-2 border-red-100">
+                    <div class="flex justify-between items-center text-center">
+                        <div class="flex-1">
+                            <span id="periodLabel" class="block text-[10px] font-bold text-gray-400 uppercase">Quarter</span>
+                            <div class="flex items-center justify-center gap-4">
+                                <button type="button" onclick="changePeriod(-1)" class="text-red-500 font-bold text-xl hover:scale-110 active:scale-90 transition-transform">❮</button>
+                                <span id="period" class="text-3xl font-black text-red-700">1</span>
+                                <button type="button" onclick="changePeriod(1)" class="text-red-500 font-bold text-xl hover:scale-110 active:scale-90 transition-transform">❯</button>
+                            </div>
+                        </div>
+                        <div class="basket-only h-12 w-px bg-gray-200 mx-2"></div>
+                        <div class="basket-only flex-1">
+                            <div class="flex justify-between px-2">
+                                <span class="text-[10px] font-bold text-gray-400 uppercase">Fouls</span>
+                                <button type="button" onclick="resetFouls()" class="text-[8px] text-gray-300 hover:text-red-500 font-bold uppercase cursor-pointer">Reset</button>
+                            </div>
+                            <div class="flex justify-center gap-6">
+                                <div onclick="addFoul('A')" class="cursor-pointer hover:scale-105 transition-transform">
+                                    <p class="text-[9px] font-black text-gray-400">A</p>
+                                    <span id="foulA" class="text-2xl font-black text-slate-700">0</span>
+                                </div>
+                                <div onclick="addFoul('B')" class="cursor-pointer hover:scale-105 transition-transform">
+                                    <p class="text-[9px] font-black text-gray-400">B</p>
+                                    <span id="foulB" class="text-2xl font-black text-slate-700">0</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tim B -->
+            <div class="score-card rounded-3xl p-6 shadow-2xl text-center relative">
+                <button type="button" onclick="resetScore('B')" class="absolute top-3 right-4 text-[10px] font-bold text-gray-400 hover:text-red-600 uppercase z-10">Reset Skor</button>
+                <input type="text" id="teamBName" value="AWAY" class="w-full bg-transparent text-2xl font-black text-red-600 text-center outline-none mb-2 uppercase border-b border-transparent focus:border-red-200">
+                <div id="scoreB" class="digital-font text-8xl md:text-9xl font-bold text-slate-800 my-4">0</div>
+                <div class="basket-only flex justify-center gap-1 mb-4">
+                    <button type="button" onclick="changeScore('B', 1)" class="px-3 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-lg hover:bg-red-200">+1</button>
+                    <button type="button" onclick="changeScore('B', 2)" class="px-3 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-lg hover:bg-red-200">+2</button>
+                    <button type="button" onclick="changeScore('B', 3)" class="px-3 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-lg hover:bg-red-200">+3</button>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" onclick="changeScore('B', -1)" class="w-12 h-12 rounded-xl bg-gray-200 font-bold hover:bg-gray-300">-</button>
+                    <button type="button" onclick="changeScore('B', 1)" class="flex-1 py-3 rounded-xl gradient-red text-white font-bold shadow-lg">POIN</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-12 flex flex-col items-center gap-4">
+            <button type="button" onclick="showWinner()" class="px-10 py-3 bg-red-600 text-white font-black rounded-full shadow-lg uppercase text-sm hover:bg-red-700 active:scale-95 transition-all">Umumkan Pemenang</button>
+            <button type="button" onclick="resetMatch()" id="masterResetBtn" class="px-8 py-2 bg-white border-2 border-gray-200 text-gray-400 font-bold rounded-full hover:text-red-600 hover:border-red-600 uppercase text-xs transition-colors">Reset Semua Data</button>
+        </div>
+    </div>
+
+    <script>
+        // State Global
+        window.scores = { A: 0, B: 0 };
+        window.fouls = { A: 0, B: 0 };
+        window.period = 1;
+        window.activeMode = 'basket';
+        window.defaultTime = 600;
+        window.timeLeft = 600;
+        window.timerId = null;
+        window.googleScriptUrl = localStorage.getItem('smasa_script_url') || "https://script.google.com/macros/s/AKfycbwLuSfhBERP6bKl1AozU4o5_-qQXxuqLaZ8UKcInh-AMTzZFH7-JBtaWM_4zQRFpPHr/exec";
+
+        // Fungsi pusat untuk memperbarui tampilan di layar
+        function updateDisplay() {
+            document.getElementById('scoreA').innerText = window.scores.A;
+            document.getElementById('scoreB').innerText = window.scores.B;
+            document.getElementById('foulA').innerText = window.fouls.A;
+            document.getElementById('foulB').innerText = window.fouls.B;
+            document.getElementById('period').innerText = window.period;
+            document.getElementById('timer').innerText = formatTime(window.timeLeft);
+            
+            const basketElems = document.querySelectorAll('.basket-only');
+            basketElems.forEach(el => el.style.display = window.activeMode === 'basket' ? '' : 'none');
+            
+            document.getElementById('periodLabel').innerText = window.activeMode === 'basket' ? 'Quarter' : 'Babak';
+            document.getElementById('modeIndicator').innerText = `Mode: ${window.activeMode}`;
+        }
+
+        function changeScore(team, val) {
+            window.scores[team] = Math.max(0, window.scores[team] + val);
+            updateDisplay();
+        }
+
+        function resetScore(team) {
+            if (confirm(`Reset skor Tim ${team}?`)) {
+                window.scores[team] = 0;
+                updateDisplay();
+            }
+        }
+
+        function addFoul(team) {
+            if (window.activeMode === 'basket') {
+                window.fouls[team]++;
+                updateDisplay();
+            }
+        }
+
+        function resetFouls() {
+            if (confirm('Reset semua data foul?')) {
+                window.fouls.A = 0;
+                window.fouls.B = 0;
+                updateDisplay();
+            }
+        }
+
+        function changePeriod(val) {
+            window.period = Math.max(1, window.period + val);
+            updateDisplay();
+        }
+
+        function formatTime(s) {
+            const m = Math.floor(s / 60).toString().padStart(2, '0');
+            const sec = (s % 60).toString().padStart(2, '0');
+            return `${m}:${sec}`;
+        }
+
+        function toggleTimer() {
+            const btn = document.getElementById('timerBtn');
+            if (window.timerId) {
+                clearInterval(window.timerId);
+                window.timerId = null;
+                btn.innerText = 'Mulai';
+                btn.classList.replace('bg-yellow-600', 'bg-green-600');
+            } else {
+                btn.innerText = 'Pause';
+                btn.classList.replace('bg-green-600', 'bg-yellow-600');
+                window.timerId = setInterval(() => {
+                    if (window.timeLeft > 0) {
+                        window.timeLeft--;
+                        document.getElementById('timer').innerText = formatTime(window.timeLeft);
+                    } else {
+                        clearInterval(window.timerId);
+                        window.timerId = null;
+                        showWinner();
+                    }
+                }, 1000);
+            }
+        }
+
+        function resetTimer() {
+            if (window.timerId) toggleTimer();
+            window.timeLeft = window.defaultTime;
+            document.getElementById('timer').innerText = formatTime(window.timeLeft);
+        }
+
+        function openSettings() {
+            if (window.timerId) return;
+            document.getElementById('scriptUrl').value = window.googleScriptUrl;
+            document.getElementById('settingsModal').style.display = 'flex';
+        }
+
+        function closeSettings() {
+            document.getElementById('settingsModal').style.display = 'none';
+        }
+
+        function selectMode(mode) {
+            window.activeMode = mode;
+            document.getElementById('modeBasket').className = mode === 'basket' ? "flex-1 py-3 rounded-xl border-2 font-bold bg-red-600 text-white border-red-600" : "flex-1 py-3 rounded-xl border-2 font-bold bg-gray-50 text-gray-400 border-gray-200";
+            document.getElementById('modeUmum').className = mode === 'umum' ? "flex-1 py-3 rounded-xl border-2 font-bold bg-red-600 text-white border-red-600" : "flex-1 py-3 rounded-xl border-2 font-bold bg-gray-50 text-gray-400 border-gray-200";
+        }
+
+        function applySettings() {
+            const m = parseInt(document.getElementById('inputMins').value) || 0;
+            const s = parseInt(document.getElementById('inputSecs').value) || 0;
+            window.googleScriptUrl = document.getElementById('scriptUrl').value;
+            localStorage.setItem('smasa_script_url', window.googleScriptUrl);
+            window.defaultTime = (m * 60) + s;
+            resetTimer();
+            updateDisplay();
+            closeSettings();
+        }
+
+        function showWinner() {
+            const nameA = document.getElementById('teamAName').value || 'HOME';
+            const nameB = document.getElementById('teamBName').value || 'AWAY';
+            const display = document.getElementById('winnerName');
+            
+            document.getElementById('finalScoreA').innerText = window.scores.A;
+            document.getElementById('finalScoreB').innerText = window.scores.B;
+
+            if (window.scores.A > window.scores.B) display.innerText = `${nameA} MENANG!`;
+            else if (window.scores.B > window.scores.A) display.innerText = `${nameB} MENANG!`;
+            else display.innerText = "HASIL SERI!";
+            
+            document.getElementById('winnerModal').style.display = 'flex';
+        }
+
+        async function saveToSheet() {
+            if (!window.googleScriptUrl) {
+                alert("Silahkan masukkan URL Google Script di menu pengaturan (ikon roda gigi)!");
+                return;
+            }
+
+            const data = {
+                teamA: document.getElementById('teamAName').value,
+                scoreA: window.scores.A,
+                foulA: window.fouls.A,
+                teamB: document.getElementById('teamBName').value,
+                scoreB: window.scores.B,
+                foulB: window.fouls.B,
+                period: window.period
+            };
+
+            document.getElementById('loadingModal').style.display = 'flex';
+
+            try {
+                // Menggunakan fetch dengan mode no-cors untuk integrasi Apps Script dasar
+                await fetch(window.googleScriptUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    cache: 'no-cache',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                
+                alert("Data berhasil dikirim ke antrian Spreadsheet!");
+            } catch (error) {
+                console.error(error);
+                alert("Koneksi gagal. Pastikan URL Script benar dan Anda memiliki akses internet.");
+            } finally {
+                document.getElementById('loadingModal').style.display = 'none';
+                closeWinnerModal();
+            }
+        }
+
+        function closeWinnerModal() {
+            document.getElementById('winnerModal').style.display = 'none';
+        }
+
+        function resetMatch() {
+            if (confirm('Reset seluruh data pertandingan (Skor, Foul, Babak, dan Waktu) ke 0?')) {
+                window.scores = { A: 0, B: 0 };
+                window.fouls = { A: 0, B: 0 };
+                window.period = 1;
+                resetTimer();
+                updateDisplay();
+            }
+        }
+
+        window.onload = () => {
+            selectMode('basket');
+            updateDisplay();
+        };
+    </script>
+</body>
+</html>
